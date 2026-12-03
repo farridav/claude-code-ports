@@ -4,6 +4,8 @@ export type Listener = {
   id: string
   pid: number
   isWindows: boolean
+  /** A Windows process whose command line couldn't be read: elevated, so taskkill without admin can't stop it. */
+  isAdmin: boolean
   /** What it runs, from its command line: `vite`, `django runserver`, `Claude Code`. */
   name: string
   /** Its working folder's name, most often the project it serves; null when unknown or `/`. */

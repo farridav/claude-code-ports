@@ -13,8 +13,9 @@ const INTERPRETER = /^(node|nodejs|python[\d.]*|pypy[\d.]*|bun|deno|ruby|perl|ph
 const SUBCOMMAND = /^[a-z][a-z-]*$/
 /** Path parts that say nothing of what a binary is: a version, or the folder holding versions. */
 const VERSIONISH = /^(v?\d|versions?$)/
+export const CLAUDE_CODE = 'Claude Code'
 /** Names worth putting more plainly. */
-const ALIAS: Record<string, string> = { claude: 'Claude Code', 'ccd-cli': 'Claude Code', manage: 'django' }
+const ALIAS: Record<string, string> = { claude: CLAUDE_CODE, 'ccd-cli': CLAUDE_CODE, manage: 'django' }
 
 /** Windows' own services: always listening, never a dev server, and not the person's to kill. */
 const WINDOWS_SYSTEM = new Set(['system', 'svchost', 'lsass', 'wininit', 'services', 'spoolsv', 'wslrelay', 'wslservice'])
@@ -52,6 +53,9 @@ export function describe(command: string): string {
   name = ALIAS[name] ?? name
   return args[0] && SUBCOMMAND.test(args[0]) ? `${name} ${args[0]}` : name
 }
+
+/** A command line without its program's folders: `chrome.exe --headless`, not `"C:\Program Files\…\chrome.exe" --headless`. */
+export const shortCommand = (command: string) => command.replace(/^("[^"]*"|\S+)/, program => base(program.replaceAll('"', '')))
 
 /** `lsof -F pn` output as pid → each `n` field it lists. */
 function fieldsByPid(stdout: string): Map<number, string[]> {
@@ -94,6 +98,7 @@ export async function listListeners(run: Run): Promise<Listener[]> {
         id: String(pid),
         pid,
         isWindows: false,
+        isAdmin: false,
         name: command ? describe(command) : 'unknown',
         project: folder && folder !== '/' ? base(folder) : null,
         ports: listening,
@@ -148,7 +153,7 @@ export async function listWindowsListeners(run: Run): Promise<Listener[]> {
     const name = describe(command || image || 'unknown')
     if (WINDOWS_SYSTEM.has(name.toLowerCase())) return []
     const project = /[\\/]([^\\/]+)[\\/](?:node_modules|\.?venv)[\\/]/i.exec(command)?.[1] ?? null
-    return [{ id: `win:${pid}`, pid, isWindows: true, name, project, ports: listening, command: command || image }]
+    return [{ id: `win:${pid}`, pid, isWindows: true, isAdmin: !command, name, project, ports: listening, command: command || image }]
   })
 }
 

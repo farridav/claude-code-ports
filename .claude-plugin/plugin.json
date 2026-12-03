@@ -22,7 +22,7 @@
       "type": "string",
       "title": "Processes to hide",
       "description": "Comma-separated process names the pane leaves out, such as Spotify, Zoom. Matched against the name the pane shows or its first word, ignoring case",
-      "default": "",
+      "default": "vmms, usbipd, tailscaled",
       "required": false
     }
   }
