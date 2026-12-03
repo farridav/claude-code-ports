@@ -1,27 +1,23 @@
 # ports
 
-The servers listening on your ports, in a pane beside the chat. Each one is named for what it runs and the project it runs in, with a button to kill it.
+The servers listening on your ports, in a pane beside the chat. Each one is named for what it runs, grouped by the project it runs in, with a button to stop it.
 
 ## Overview
 
-The pane opens when the session starts and lists every process of yours listening on a TCP port, lowest port first. Under WSL it lists the Windows side too:
+The pane opens when the session starts and lists every process of yours listening on a TCP port. Under WSL it lists the Windows side too:
 
-```
-:5173 vite · piano-learner                          Kill
-  147456  node /home/sam/piano-learner/node_modules/.bin/vite
-:8000 django runserver · shop                       Kill
-  147387  /home/sam/shop/.venv/bin/python manage.py runserver
-:3000 next dev · blog (win)                         Kill
-  7001  "C:\Program Files\nodejs\node.exe" C:\code\blog\node_modules\next\dist\bin\next dev
-:45245 Claude Code · opensource             this session
-```
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/pane-dark.png">
+  <img alt="The Ports pane: vite under piano-learner, next dev and django runserver under shop, Windows' ssh, mkdocs under Other, and the Claude Code sessions folded into one line" src="docs/images/pane-light.png" width="560">
+</picture>
 
 - **The name** comes from the command line, not the process name, so `node …/.bin/vite` is `vite`, `python manage.py runserver` is `django runserver` and `python -m uvicorn` is `uvicorn`.
-- **The project** is the name of the folder the process runs in. Windows has no working folder to read, so there it's the folder holding the `node_modules` or virtualenv the command runs from, when it has one.
-- **Each port** is a link to `http://localhost:<port>`.
-- **Kill** asks you to confirm, then sends `SIGTERM`. If the process is still listening afterwards, the button becomes **Force kill**, which sends `SIGKILL`. Before either, it checks the process still holds its port, so a pid reused since the last listing is left alone.
-- **On Windows**, Kill force-kills the process and its children (`taskkill /F /T`), as a console server has no window to ask to close.
-- **The Claude Code session the pane lives in** has no Kill button.
+- **The group** is the project: the folder the process runs in. Windows has no working folder to read, so there it's the folder holding the `node_modules` or virtualenv the command runs from. Anything without one goes under **Windows** or **Other**.
+- **Each port** is a chip, blue for this machine and purple for Windows, linking to `http://localhost:<port>`.
+- **Hover a row** for its pid and command line.
+- **■ stops it.** It asks **Stop?** first, then sends `SIGTERM`. If the process is still listening afterwards, it asks **Force stop?** and sends `SIGKILL`. Before either, it checks the process still holds its port, so a pid reused since the last listing is left alone.
+- **On Windows**, stopping force-kills the process and its children (`taskkill /F /T`), as a console server has no window to ask to close. A process running as admin shows **admin** instead, since stopping it needs admin too.
+- **Claude Code sessions** fold into one line at the bottom, with no stop: each is an open chat.
 
 ## Commands
 
@@ -32,7 +28,7 @@ The pane opens when the session starts and lists every process of yours listenin
 | Setting | Default | What it does |
 | --- | --- | --- |
 | `refreshSeconds` | `15` | How often the pane lists the ports again, every 5 seconds at most |
-| `hideProcesses` | blank | Comma-separated names to leave out (`Spotify, Zoom, usbipd`), matched against the name the pane shows or its first word (`next` hides `next dev`), ignoring case |
+| `hideProcesses` | `vmms, usbipd, tailscaled` | Comma-separated names to leave out (`Spotify, Zoom`), matched against the name the pane shows or its first word (`next` hides `next dev`), ignoring case. Setting it replaces the default |
 
 ## Limits
 
@@ -69,7 +65,7 @@ In the desktop app, where `/plugin` does not run: click + next to the prompt box
 | --- | --- |
 | `session.start` | Registers `/ports`, opens the pane, lists the ports and starts the refresh timer |
 | `command.run` of `ports` | Opens the pane, lists the ports and answers with their names, never command lines |
-| `ui.render` of the `ports` `Pane` | Draws the list, with Refresh, Kill and Confirm |
+| `ui.render` of the `ports` `Pane` | Draws the list, with Refresh and each row's stop |
 
 ## What it calls on `$`
 
@@ -85,10 +81,10 @@ In the desktop app, where `/plugin` does not run: click + next to the prompt box
 | `lsof -a -p <pids> -d cwd -Fpn` | Each refresh, for the folders they run in |
 | `netstat.exe -ano -p TCP` | Each refresh under WSL, for Windows' listening ports |
 | `powershell.exe -Command Get-CimInstance Win32_Process …` | Each refresh under WSL, for those processes' command lines |
-| `lsof -t -nP -iTCP:<port> -sTCP:LISTEN`, or `netstat.exe` on Windows | On Confirm, to check the process still holds its port |
-| `kill -TERM <pid>`, `kill -KILL <pid>`, `taskkill.exe /F /T /PID <pid>` | On Confirm |
+| `lsof -t -nP -iTCP:<port> -sTCP:LISTEN`, or `netstat.exe` on Windows | On Stop?, to check the process still holds its port |
+| `kill -TERM <pid>`, `kill -KILL <pid>`, `taskkill.exe /F /T /PID <pid>` | On Stop? |
 
-A refresh happens at session start, on Refresh or `/ports`, after a kill and on the timer. Nothing goes over the network.
+A refresh happens at session start, on Refresh or `/ports`, after a stop and on the timer. Nothing goes over the network.
 
 ## Developing
 
@@ -104,7 +100,7 @@ Or link the checkout into your skills folder, where Claude Code loads it in ever
 ln -s /path/to/claude-code-ports ~/.claude/skills/ports
 ```
 
-Remove the link before installing the published plugin, or both load.
+Remove the link before installing the published plugin, or both load. A mod loaded through the link doesn't read its settings, so try those with `--plugin-dir`.
 
 | Command | What it does |
 | --- | --- |

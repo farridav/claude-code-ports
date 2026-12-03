@@ -5,7 +5,7 @@ const ran = (stdout: string) => ({
   value: { exitCode: 0, stdout, stderr: '', isStdoutTruncated: false, isStderrTruncated: false },
 })
 
-/** What lsof and ps say of each process. 300 is the engine itself; 101 is vite, on IPv4 and IPv6 both. */
+/** What lsof and ps say of each process. 300 is the engine itself and 400 another session; 101 is vite, on IPv4 and IPv6 both. */
 const HOST: Record<number, { sockets: string[]; command: string; cwd: string }> = {
   101: { sockets: ['127.0.0.1:5173', '[::1]:5173'], command: 'node /home/sam/piano/node_modules/.bin/vite', cwd: '/home/sam/piano' },
   202: {
@@ -14,13 +14,15 @@ const HOST: Record<number, { sockets: string[]; command: string; cwd: string }> 
     cwd: '/home/sam/shop',
   },
   300: { sockets: ['127.0.0.1:44909'], command: '/home/sam/.claude/remote/ccd-cli/2.1.334-dd2480e155ad --verbose', cwd: '/' },
+  400: { sockets: ['127.0.0.1:46505'], command: 'claude', cwd: '/home/sam/ironfe' },
 }
 
-/** What Windows' netstat says, `\r\n` and all: a node server, svchost, System, and an RPC port. */
+/** What Windows' netstat says, `\r\n` and all: a node server, an elevated service, svchost, System, and an RPC port. */
 const NETSTAT = [
   '  Proto  Local Address          Foreign Address        State           PID',
   '  TCP    0.0.0.0:135            0.0.0.0:0              LISTENING       2308',
   '  TCP    0.0.0.0:445            0.0.0.0:0              LISTENING       4',
+  '  TCP    0.0.0.0:2179           0.0.0.0:0              LISTENING       3476',
   '  TCP    0.0.0.0:3000           0.0.0.0:0              LISTENING       7001',
   '  TCP    [::]:3000              [::]:0                 LISTENING       7001',
   '  TCP    0.0.0.0:49664          0.0.0.0:0              LISTENING       2036',
@@ -28,12 +30,13 @@ const NETSTAT = [
 ].join('\r\n')
 const CIM = [
   '2308\tsvchost.exe\t',
+  '3476\tvmms.exe\t',
   '7001\tnode.exe\t"C:\\Program Files\\nodejs\\node.exe" C:\\code\\blog\\node_modules\\next\\dist\\bin\\next dev',
 ].join('\r\n')
 
 /** Stands in for the engine and the host's lsof, ps and kill, and Windows' too under WSL. Delete from `alive` to end a process. */
 function host(on: On, isWsl = false) {
-  const alive = new Set([101, 202, 300, 7001])
+  const alive = new Set([101, 202, 300, 400, 7001])
   const calls: string[][] = []
   const toasts: string[] = []
   const clock = mock.clock(on)
@@ -75,38 +78,42 @@ describe('register', () => {
     const { text } = await $.command.run(RUN_PORTS)
     expect(text).toBe(
       [
-        '3 processes listening:',
+        '4 processes listening:',
         ':5173 vite · piano (pid 101)',
         ':8000 django runserver · shop (pid 202)',
         ':44909 Claude Code (pid 300, this session)',
+        ':46505 Claude Code · ironfe (pid 400)',
       ].join('\n'),
     )
     expect(text).not.toContain('hush')
   })
 
-  test('the pane names each listener, and the session itself has no Kill', async ($, on) => {
+  test('the pane names each server, and folds Claude Code sessions into one entry with no stop', async ($, on) => {
     host(on)
     await $.session.start({ cwd: '/ws', surface: 'terminal', isInteractive: true })
     await $.command.run(RUN_PORTS)
     for (const surface of ['terminal', 'desktop'] as const) {
       const pane = await $.ui.mount({ ...PANE, surface })
-      expect(await pane.find({ type: 'Text', text: /:5173 vite · piano/ })).toBeDefined()
-      expect(await pane.find({ type: 'Text', text: /:8000 django runserver · shop/ })).toBeDefined()
-      expect(await pane.find({ type: 'Button', key: 'kill:101' })).toBeDefined()
-      expect(await pane.find({ type: 'Button', key: 'kill:300' })).toBeUndefined()
-      expect(await pane.find({ type: 'Text', text: /^this session$/ })).toBeDefined()
+      expect(await pane.find({ type: 'Text', text: / 5173 +vite/ })).toBeDefined()
+      expect(await pane.find({ type: 'Text', text: / 8000 +django runserver/ })).toBeDefined()
+      expect(await pane.find({ type: 'Button', key: 'stop:101' })).toBeDefined()
+      expect(await pane.find({ type: 'Text', text: /^Claude Code · 2 sessions$/ })).toBeDefined()
+      expect(await pane.find({ type: 'Text', text: /^ironfe$/ })).toBeDefined()
+      expect(await pane.find({ type: 'Text', text: /^shop$/ })).toBeDefined()
+      expect(await pane.find({ type: 'Button', key: 'stop:300' })).toBeUndefined()
+      expect(await pane.find({ type: 'Button', key: 'stop:400' })).toBeUndefined()
       await pane.unmount()
     }
   })
 
-  test('Kill asks to confirm, checks the port is still held, then sends SIGTERM', async ($, on) => {
+  test('Stop asks to confirm, checks the port is still held, then sends SIGTERM', async ($, on) => {
     const { alive, calls, toasts, clock } = host(on)
     await $.session.start({ cwd: '/ws', surface: 'desktop', isInteractive: true })
     await $.command.run(RUN_PORTS)
     const kills = () => calls.filter(argv => argv[0] === 'kill')
 
     const pane = await $.ui.mount({ ...PANE, surface: 'desktop' })
-    await pane.press({ key: 'kill:202' })
+    await pane.press({ key: 'stop:202' })
     expect(kills()).toEqual([])
     await pane.press({ key: 'confirm:202' })
     await clock.advance(500)
@@ -114,15 +121,15 @@ describe('register', () => {
     expect(kills()).toEqual([['kill', '-TERM', '202']])
 
     // Still listening after SIGTERM: the next press offers, and sends, SIGKILL.
-    expect(await pane.find({ type: 'Button', text: /^Force kill$/ })).toBeDefined()
-    await pane.press({ key: 'kill:202' })
+    await pane.press({ key: 'stop:202' })
+    expect(await pane.find({ type: 'Button', text: /^Force stop\?$/ })).toBeDefined()
     await pane.press({ key: 'confirm:202' })
     await clock.advance(500)
     expect(kills().at(-1)).toEqual(['kill', '-KILL', '202'])
 
     // Gone, and its pid since freed: nothing is signalled.
     alive.delete(202)
-    await pane.press({ key: 'kill:202' })
+    await pane.press({ key: 'stop:202' })
     await pane.press({ key: 'confirm:202' })
     await clock.advance(500)
     expect(kills()).toHaveLength(2)
@@ -131,16 +138,18 @@ describe('register', () => {
     await pane.unmount()
   })
 
-  test('under WSL, Windows servers are listed and killed whole, system ones left out', { options: { hideProcesses: 'Vite' } }, async ($, on) => {
+  test('under WSL, Windows servers are listed and killed whole, system ones left out, admin ones not offered a stop', { options: { hideProcesses: 'Vite' } }, async ($, on) => {
     const { calls, clock } = host(on, true)
     await $.session.start({ cwd: '/ws', surface: 'desktop', isInteractive: true })
     const { text } = await $.command.run(RUN_PORTS)
     expect(text).toBe(
       [
-        '3 processes listening:',
+        '5 processes listening:',
+        ':2179 vmms (pid 3476, Windows)',
         ':3000 next dev · blog (pid 7001, Windows)',
         ':8000 django runserver · shop (pid 202)',
         ':44909 Claude Code (pid 300, this session)',
+        ':46505 Claude Code · ironfe (pid 400)',
       ].join('\n'),
     )
 
@@ -149,7 +158,12 @@ describe('register', () => {
     expect(calls.filter(argv => argv[0] === 'powershell.exe')).toHaveLength(1)
 
     const pane = await $.ui.mount({ ...PANE, surface: 'desktop' })
-    await pane.press({ key: 'kill:win:7001' })
+    // Grouped by project, then Windows; the program's folders left off the command line.
+    expect(await pane.find({ type: 'Text', text: /^Windows$/ })).toBeDefined()
+    expect(await pane.find({ type: 'Text', text: /^pid 7001 · node\.exe C:\\code/ })).toBeDefined()
+    expect(await pane.find({ type: 'Button', key: 'stop:win:3476' })).toBeUndefined()
+    expect(await pane.find({ type: 'Text', text: /^admin$/ })).toBeDefined()
+    await pane.press({ key: 'stop:win:7001' })
     await pane.press({ key: 'confirm:win:7001' })
     await clock.advance(500)
     expect(calls).toContainEqual(['taskkill.exe', '/F', '/T', '/PID', '7001'])
