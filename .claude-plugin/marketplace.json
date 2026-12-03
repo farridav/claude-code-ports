@@ -1,0 +1,20 @@
+{
+  "$schema": "https://anthropic.com/claude-code/marketplace.schema.json",
+  "name": "claude-code-ports",
+  "description": "Claude Code mods for keeping an eye on local servers",
+  "owner": {
+    "name": "farridav"
+  },
+  "plugins": [
+    {
+      "name": "ports",
+      "description": "Servers listening on your ports in a pane beside the chat, each named for what it runs and the project it runs in, with a Kill button",
+      "author": {
+        "name": "farridav"
+      },
+      "category": "development",
+      "homepage": "https://github.com/farridav/claude-code-ports",
+      "source": "./"
+    }
+  ]
+}

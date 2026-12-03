@@ -1,0 +1,29 @@
+{
+  "name": "ports",
+  "version": "0.1.0",
+  "description": "Servers listening on your ports in a pane beside the chat, each named for what it runs and the project it runs in, with a Kill button",
+  "author": {
+    "name": "farridav"
+  },
+  "homepage": "https://github.com/farridav/claude-code-ports",
+  "repository": "https://github.com/farridav/claude-code-ports",
+  "license": "MIT",
+  "keywords": ["ports", "servers", "processes", "lsof", "kill", "dev-server"],
+  "types": "./types/index.d.ts",
+  "userConfig": {
+    "refreshSeconds": {
+      "type": "number",
+      "title": "Refresh every (seconds)",
+      "description": "How often the pane lists the listening ports again",
+      "default": 15,
+      "required": false
+    },
+    "hideProcesses": {
+      "type": "string",
+      "title": "Processes to hide",
+      "description": "Comma-separated process names the pane leaves out, such as Spotify, Zoom. Matched against the name the pane shows or its first word, ignoring case",
+      "default": "",
+      "required": false
+    }
+  }
+}

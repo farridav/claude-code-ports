@@ -1,0 +1,4 @@
+{
+  "description": "Ports pane: session.start registers /ports and opens the pane; a timer and the pane's Refresh list listening TCP ports with lsof and ps; ui.render draws each process with a Kill button",
+  "modules": ["./register.tsx"]
+}
