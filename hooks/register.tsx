@@ -2,7 +2,8 @@ import { atom, read, update } from 'claude-code'
 import type { EngineInterface, ProcessRunInit, Register } from 'claude-code'
 
 import type { Listener } from '../types'
-import { CLAUDE_CODE, isSelf, listListeners, listWindowsListeners, plural, shortCommand, stopListener, summary } from './ports'
+import { CLAUDE_CODE, listListeners, listWindowsListeners, plural, shortCommand, stopListener, summary } from './ports'
+import { pieces } from './ui'
 
 const PANE = 'ports'
 const TITLE = 'Ports'
@@ -96,7 +97,9 @@ export const register: Register = (on, options) => {
   })
 
   on('ui.render', { component: 'Pane', requestId: PANE }, async ($, e) => {
-    const { Box, Button, Link, Text } = $.ui.resolve(e)
+    const elements = $.ui.resolve(e)
+    const { Box, Link, Text } = elements
+    const { actions, block, header } = pieces(elements, e.surface)
     const [listeners, error, confirming, terminatedIds, checkedAt] = await Promise.all([
       read($, listenersAtom),
       read($, errorAtom),
@@ -121,49 +124,51 @@ export const register: Register = (on, options) => {
       await refresh($)
     }
 
-    const actions = (listener: Listener) => {
-      if (isSelf(listener, selfPid)) return <Text dimColor>this session</Text>
-      if (listener.isAdmin) return <Text dimColor>admin</Text>
-      if (confirming === listener.id)
-        return (
-          <Box columnGap="sm">
-            <Button plain dimColor key={`cancel:${listener.id}`} label="Cancel" onPress={() => void update($, confirmingAtom, () => null)} />
-            <Button
-              plain
-              key={`confirm:${listener.id}`}
-              label={terminated.has(listener.id) ? 'Force stop?' : 'Stop?'}
-              onPress={() => void stop(listener)}
-            />
-          </Box>
-        )
-      return <Button plain dimColor key={`stop:${listener.id}`} label="■" onPress={() => void update($, confirmingAtom, () => listener.id)} />
+    const rowActions = (listener: Listener) => {
+      if (listener.isAdmin) return <Text dimColor size="caption">needs admin</Text>
+      if (confirming !== listener.id)
+        return actions([
+          { key: `stop:${listener.id}`, icon: 'stop', label: `Stop ${listener.name}`, word: 'stop', onPress: () => void update($, confirmingAtom, () => listener.id) },
+        ])
+      const isForced = terminated.has(listener.id)
+      return (
+        <Box columnGap="sm" alignItems="center" flexShrink={0}>
+          <Text color="warning" size="caption">
+            {isForced ? 'Force stop?' : 'Stop it?'}
+          </Text>
+          {actions([
+            { key: `cancel:${listener.id}`, icon: 'x', label: 'Keep it running', word: 'no', onPress: () => void update($, confirmingAtom, () => null) },
+            { key: `confirm:${listener.id}`, icon: 'check', label: isForced ? 'Force it to stop' : 'Stop it now', word: 'yes', isDanger: true, onPress: () => void stop(listener) },
+          ])}
+        </Box>
+      )
     }
 
-    // Ports as chips, coloured by side: this machine's, or Windows' seen from WSL. The pid and command line show on hover.
-    const row = (listener: Listener) => (
+    // As wide as the longest, so the names line up. The pid and command line show on hover.
+    const portsText = (listener: Listener) => listener.ports.join(' ')
+    const row = (listener: Listener, portsWidth: number) => (
       <Box key={`row:${listener.id}`} flexDirection="column">
         <Box justifyContent="space-between" alignItems="center" columnGap="sm">
           <Text wrap="truncate">
             {listener.ports.map((port, at) => (
-              <Text>
+              <Text mono>
                 {at > 0 && ' '}
-                <Link href={`http://localhost:${port}`}>
-                  <Text backgroundColor={listener.isWindows ? 'merged' : 'suggestion'} color="inverseText">{` ${port} `}</Text>
-                </Link>
+                <Link href={`http://localhost:${port}`}>{String(port)}</Link>
               </Text>
             ))}
-            <Text bold>{`  ${listener.name}`}</Text>
+            <Text mono>{' '.repeat(portsWidth - portsText(listener).length + 2)}</Text>
+            <Text weight="medium">{listener.name}</Text>
             {listener.isWindows && listener.project && <Text dimColor> (win)</Text>}
           </Text>
-          {actions(listener)}
+          {rowActions(listener)}
         </Box>
         <Box display="none" hover={{ display: 'flex' }}>
-          <Text dimColor wrap="truncate">{`pid ${listener.pid} · ${shortCommand(listener.command)}`}</Text>
+          <Text dimColor size="caption" wrap="truncate">{`pid ${listener.pid} · ${shortCommand(listener.command)}`}</Text>
         </Box>
       </Box>
     )
 
-    // Grouped by project; the rest by side. Claude Code sessions fold into one entry with no stop: each is an open chat.
+    // Grouped by project; the rest by side. Claude Code sessions are only counted: each is an open chat, never offered a stop.
     const sessions = listeners.filter(one => one.name === CLAUDE_CODE)
     const others = listeners.filter(one => one.name !== CLAUDE_CODE)
     const groups = new Map<string, Listener[]>()
@@ -172,45 +177,26 @@ export const register: Register = (on, options) => {
       groups.set(heading, [...(groups.get(heading) ?? []), one])
     }
     const headings = [...groups.keys()].sort((a, b) => rank(a) - rank(b) || a.localeCompare(b))
-    const sessionProjects = [...new Set(sessions.flatMap(one => one.project ?? []))]
+    const portsWidth = Math.max(0, ...others.map(one => portsText(one).length))
 
     return (
       <Box flexDirection="column">
-        <Box justifyContent="space-between" alignItems="center" columnGap="sm">
-          {checkedAt ? (
-            <Text wrap="truncate">
-              <Text bold>{plural(others.length, 'listening process')}</Text>
-              <Text dimColor>{` · ${new Date(checkedAt).toTimeString().slice(0, 8)}`}</Text>
-            </Text>
-          ) : (
-            <Text color="warning">Listing ports…</Text>
-          )}
-          <Button variant="secondary" key="refresh" hotkey="r" label="Refresh" onPress={() => void refresh($)} />
-        </Box>
+        {header(
+          checkedAt === null ? 'Listing ports…' : plural(others.length, 'server'),
+          checkedAt !== null && `Checked ${new Date(checkedAt).toTimeString().slice(0, 5)}`,
+          [{ key: 'refresh', icon: 'refresh', label: 'Refresh', word: 'refresh', hotkey: 'r', onPress: () => void refresh($) }],
+        )}
         {error && (
           <Text color="error" wrap="truncate">
             {`⚠ ${error}`}
           </Text>
         )}
-        {checkedAt && others.length === 0 && <Text dimColor>Nothing of yours is listening.</Text>}
-        {headings.map(heading => (
-          <Box flexDirection="column" marginTop="lg" rowGap="sm">
-            <Text bold color={rank(heading) === 0 ? 'suggestion' : undefined} dimColor={rank(heading) > 0}>
-              {heading}
-            </Text>
-            {(groups.get(heading) ?? []).map(row)}
-          </Box>
-        ))}
+        {checkedAt !== null && others.length === 0 && <Text dimColor>Nothing of yours is listening.</Text>}
+        {headings.map(heading => block(heading, (groups.get(heading) ?? []).map(one => row(one, portsWidth))))}
         {sessions.length > 0 && (
-          <Box flexDirection="column" marginTop="lg">
-            <Text wrap="truncate">
-              <Text bold dimColor>
-                Claude Code
-              </Text>
-              <Text dimColor>{` · ${plural(sessions.length, 'session')}`}</Text>
-            </Text>
-            <Text dimColor wrap="truncate">
-              {sessionProjects.join(', ')}
+          <Box marginTop="md">
+            <Text dimColor size="caption" wrap="truncate">
+              {`${plural(sessions.length, 'Claude Code session')} also listening`}
             </Text>
           </Box>
         )}

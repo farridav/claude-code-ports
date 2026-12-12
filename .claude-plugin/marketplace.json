@@ -8,7 +8,7 @@
   "plugins": [
     {
       "name": "ports",
-      "description": "Servers listening on your ports in a pane beside the chat, each named for what it runs and the project it runs in, with a Kill button",
+      "description": "Servers listening on your ports in a pane beside the chat, each named for what it runs and the project it runs in, with a button to stop it",
       "author": {
         "name": "farridav"
       },
