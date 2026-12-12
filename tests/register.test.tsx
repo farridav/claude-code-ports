@@ -88,20 +88,32 @@ describe('register', () => {
     expect(text).not.toContain('hush')
   })
 
-  test('the pane names each server, and folds Claude Code sessions into one entry with no stop', async ($, on) => {
+  test('the pane names each server, and only counts Claude Code sessions, with no stop', async ($, on) => {
     host(on)
     await $.session.start({ cwd: '/ws', surface: 'terminal', isInteractive: true })
     await $.command.run(RUN_PORTS)
     for (const surface of ['terminal', 'desktop'] as const) {
       const pane = await $.ui.mount({ ...PANE, surface })
-      expect(await pane.find({ type: 'Text', text: / 5173 +vite/ })).toBeDefined()
-      expect(await pane.find({ type: 'Text', text: / 8000 +django runserver/ })).toBeDefined()
+      expect(await pane.find({ type: 'Text', text: /5173 +vite/ })).toBeDefined()
+      expect(await pane.find({ type: 'Text', text: /8000 +django runserver/ })).toBeDefined()
       expect(await pane.find({ type: 'Button', key: 'stop:101' })).toBeDefined()
-      expect(await pane.find({ type: 'Text', text: /^Claude Code · 2 sessions$/ })).toBeDefined()
-      expect(await pane.find({ type: 'Text', text: /^ironfe$/ })).toBeDefined()
+      expect(await pane.find({ type: 'Text', text: /^2 Claude Code sessions also listening$/ })).toBeDefined()
       expect(await pane.find({ type: 'Text', text: /^shop$/ })).toBeDefined()
       expect(await pane.find({ type: 'Button', key: 'stop:300' })).toBeUndefined()
       expect(await pane.find({ type: 'Button', key: 'stop:400' })).toBeUndefined()
+      await pane.unmount()
+    }
+  })
+
+  test('an action is an icon with a tooltip on the desktop, and a word elsewhere', async ($, on) => {
+    host(on)
+    await $.session.start({ cwd: '/ws', surface: 'terminal', isInteractive: true })
+    await $.command.run(RUN_PORTS)
+    for (const surface of ['terminal', 'desktop', 'vscode', 'mobile'] as const) {
+      const pane = await $.ui.mount({ ...PANE, surface })
+      const isDesktop = surface === 'desktop'
+      expect((await pane.find({ type: 'Button', key: 'stop:101' }))?.props.label).toBe(isDesktop ? 'Stop vite' : 'stop')
+      expect((await pane.find({ type: 'Text', text: /^Stop vite$/ })) !== undefined).toBe(isDesktop)
       await pane.unmount()
     }
   })
@@ -122,7 +134,7 @@ describe('register', () => {
 
     // Still listening after SIGTERM: the next press offers, and sends, SIGKILL.
     await pane.press({ key: 'stop:202' })
-    expect(await pane.find({ type: 'Button', text: /^Force stop\?$/ })).toBeDefined()
+    expect(await pane.find({ type: 'Text', text: /^Force stop\?$/ })).toBeDefined()
     await pane.press({ key: 'confirm:202' })
     await clock.advance(500)
     expect(kills().at(-1)).toEqual(['kill', '-KILL', '202'])
@@ -162,7 +174,7 @@ describe('register', () => {
     expect(await pane.find({ type: 'Text', text: /^Windows$/ })).toBeDefined()
     expect(await pane.find({ type: 'Text', text: /^pid 7001 · node\.exe C:\\code/ })).toBeDefined()
     expect(await pane.find({ type: 'Button', key: 'stop:win:3476' })).toBeUndefined()
-    expect(await pane.find({ type: 'Text', text: /^admin$/ })).toBeDefined()
+    expect(await pane.find({ type: 'Text', text: /^needs admin$/ })).toBeDefined()
     await pane.press({ key: 'stop:win:7001' })
     await pane.press({ key: 'confirm:win:7001' })
     await clock.advance(500)

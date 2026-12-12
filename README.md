@@ -7,17 +7,23 @@ The servers listening on your ports, in a pane beside the chat. Each one is name
 The pane opens when the session starts and lists every process of yours listening on a TCP port. Under WSL it lists the Windows side too:
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/images/pane-dark.png">
-  <img alt="The Ports pane: vite under piano-learner, next dev and django runserver under shop, Windows' ssh, mkdocs under Other, and the Claude Code sessions folded into one line" src="docs/images/pane-light.png" width="560">
+  <img alt="The Ports pane: servers under admin, orders, payments and storefront, Windows' ollama, and the Claude Code sessions counted in one line, in Claude Code Desktop" src="docs/images/desktop-light.png" width="466">
+</picture>
+
+In a terminal the icons are short words:
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/terminal-dark.png">
+  <img alt="The Ports pane: servers under admin, orders, payments and storefront, Windows' ollama, and the Claude Code sessions counted in one line, in a terminal" src="docs/images/terminal-light.png" width="520">
 </picture>
 
 - **The name** comes from the command line, not the process name, so `node …/.bin/vite` is `vite`, `python manage.py runserver` is `django runserver` and `python -m uvicorn` is `uvicorn`.
 - **The group** is the project: the folder the process runs in. Windows has no working folder to read, so there it's the folder holding the `node_modules` or virtualenv the command runs from. Anything without one goes under **Windows** or **Other**.
-- **Each port** is a chip, blue for this machine and purple for Windows, linking to `http://localhost:<port>`.
+- **Each port** links to `http://localhost:<port>`. A Windows process in one of your projects has `(win)` after its name.
 - **Hover a row** for its pid and command line.
-- **■ stops it.** It asks **Stop?** first, then sends `SIGTERM`. If the process is still listening afterwards, it asks **Force stop?** and sends `SIGKILL`. Before either, it checks the process still holds its port, so a pid reused since the last listing is left alone.
-- **On Windows**, stopping force-kills the process and its children (`taskkill /F /T`), as a console server has no window to ask to close. A process running as admin shows **admin** instead, since stopping it needs admin too.
-- **Claude Code sessions** fold into one line at the bottom, with no stop: each is an open chat.
+- **Stop** asks **Stop it?** first, then sends `SIGTERM`. If the process is still listening afterwards, it asks **Force stop?** and sends `SIGKILL`. Before either, it checks the process still holds its port, so a pid reused since the last listing is left alone.
+- **On Windows**, stopping force-kills the process and its children (`taskkill /F /T`), as a console server has no window to ask to close. A process running as admin shows **needs admin** instead, since stopping it needs admin too.
+- **Claude Code sessions** are counted in one line at the bottom, with no stop: each is an open chat.
 
 ## Commands
 
@@ -55,6 +61,7 @@ In the desktop app, where `/plugin` does not run: click + next to the prompt box
 ## Requirements
 
 - A Claude Code build where function hooks (mods) are enabled. This API is early access and may change between releases.
+- In the desktop app, Claude Code 2.1.345 or newer: on older builds the pane's icons stop it being drawn. A terminal is fine on older ones.
 - `lsof`, `ps` and `kill` on the `PATH`, which macOS and most Linux distributions have already. On Debian or Ubuntu, `sudo apt install lsof` if it's missing.
 - macOS, Linux or WSL. Under WSL, Windows interop must be on (it is by default) for the Windows side: `netstat.exe`, `powershell.exe` and `taskkill.exe` on the `PATH`.
 - Claude Code running natively on Windows isn't covered.
@@ -81,8 +88,8 @@ In the desktop app, where `/plugin` does not run: click + next to the prompt box
 | `lsof -a -p <pids> -d cwd -Fpn` | Each refresh, for the folders they run in |
 | `netstat.exe -ano -p TCP` | Each refresh under WSL, for Windows' listening ports |
 | `powershell.exe -Command Get-CimInstance Win32_Process …` | Each refresh under WSL, for those processes' command lines |
-| `lsof -t -nP -iTCP:<port> -sTCP:LISTEN`, or `netstat.exe` on Windows | On Stop?, to check the process still holds its port |
-| `kill -TERM <pid>`, `kill -KILL <pid>`, `taskkill.exe /F /T /PID <pid>` | On Stop? |
+| `lsof -t -nP -iTCP:<port> -sTCP:LISTEN`, or `netstat.exe` on Windows | On Stop, to check the process still holds its port |
+| `kill -TERM <pid>`, `kill -KILL <pid>`, `taskkill.exe /F /T /PID <pid>` | On Stop |
 
 A refresh happens at session start, on Refresh or `/ports`, after a stop and on the timer. Nothing goes over the network.
 
@@ -113,6 +120,7 @@ Remove the link before installing the published plugin, or both load. A mod load
 CI (`.github/workflows/build.yml`) runs `deps`, `check`, `test` and `package` on every push and pull request to `main`.
 
 - `hooks/register.tsx` is the hooks module: the pane, `/ports` and the refresh timer.
+- `hooks/ui.tsx` holds the pieces the pane is drawn with: the header, the tinted blocks and the icon buttons.
 - `hooks/ports.ts` lists the listeners (Linux, and Windows under WSL), names them and stops them.
 - `types/index.d.ts` is the contract for the values kept in `$.state`.
 
