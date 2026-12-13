@@ -1,6 +1,6 @@
 {
   "name": "ports",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Servers listening on your ports in a pane beside the chat, each named for what it runs and the project it runs in, with a button to stop it",
   "author": {
     "name": "farridav"
@@ -8,7 +8,14 @@
   "homepage": "https://github.com/farridav/claude-code-ports",
   "repository": "https://github.com/farridav/claude-code-ports",
   "license": "MIT",
-  "keywords": ["ports", "servers", "processes", "lsof", "kill", "dev-server"],
+  "keywords": [
+    "ports",
+    "servers",
+    "processes",
+    "lsof",
+    "kill",
+    "dev-server"
+  ],
   "types": "./types/index.d.ts",
   "userConfig": {
     "refreshSeconds": {
